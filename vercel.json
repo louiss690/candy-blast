@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/", "destination": "/match3-3d.html" }]
+}
