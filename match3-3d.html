@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Candy Blast 3D</title>
+<script>
+  // Capture load-time errors from the module (registered before it runs).
+  window.__errs = [];
+  window.addEventListener('error', e => window.__errs.push('err: ' + (e.message || e)));
+  window.addEventListener('unhandledrejection', e => window.__errs.push('rej: ' + (e.reason && e.reason.message || e.reason)));
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font-family: "Fredoka", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: #cfeeff; touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  #game {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: stretch;
+    /* --ui scales the HUD/dock chrome with the viewport (phones -> desktop) */
+    --ui: clamp(14px, 1.2vh + 0.45vw, 22px);
+    padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  }
+  /* ---------- Dreamy pastel sky ---------- */
+  #sky { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+    background-image: url("bg.webp");
+    background-size: cover; background-position: center; background-repeat: no-repeat;
+    background-color: #cfeeff; }
+  /* Photo background replaces the gradient/cloud decorations */
+  #sky .cloud, #sky .sparkle { display: none; }
+  .cloud { position: absolute; background: rgba(255,255,255,0.92); border-radius: 999px;
+    filter: blur(0.4px); box-shadow: 0 10px 30px rgba(150,170,230,0.18); }
+  .cloud::before, .cloud::after { content:""; position:absolute; background: inherit; border-radius: 999px; }
+  .cloud::before { width: 55%; height: 150%; left: 8%; top: -70%; }
+  .cloud::after  { width: 42%; height: 120%; right: 10%; top: -50%; }
+  .c1 { width: 150px; height: 46px; top: 12%; left: -6%; opacity:.85; animation: drift 70s linear infinite; }
+  .c2 { width: 210px; height: 60px; top: 30%; left: 40%; opacity:.6; animation: drift 95s linear infinite; animation-delay:-30s; }
+  .c3 { width: 120px; height: 38px; top: 58%; left: 70%; opacity:.7; animation: drift 80s linear infinite; animation-delay:-55s; }
+  .c4 { width: 180px; height: 52px; top: 78%; left: 10%; opacity:.5; animation: drift 110s linear infinite; animation-delay:-20s; }
+  @keyframes drift { from { transform: translateX(-25vw); } to { transform: translateX(120vw); } }
+  .sparkle { position: absolute; width: 8px; height: 8px; background: #fff; border-radius: 50%;
+    box-shadow: 0 0 10px 3px rgba(255,255,255,0.9); opacity: .8; animation: twinkle 3.5s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity:.15; transform: scale(.6);} 50% { opacity:.95; transform: scale(1.15);} }
+  .s1{top:16%;left:22%;} .s2{top:42%;left:78%;animation-delay:-1s;} .s3{top:64%;left:16%;animation-delay:-2s;}
+  .s4{top:26%;left:88%;animation-delay:-.5s;} .s5{top:86%;left:62%;animation-delay:-1.6s;} .s6{top:52%;left:40%;animation-delay:-2.4s;}
+
+  /* ---------- Top area ---------- */
+  #top { position: relative; z-index: 3; flex: 0 0 auto; padding: calc(var(--ui) * 0.45) 12px calc(var(--ui) * 0.1); }
+  #title { position: relative; isolation: isolate; text-align: center; font-weight: 700; letter-spacing: -0.5px; line-height: 1;
+    font-size: clamp(30px, 5.9vh, 60px); font-family: "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; white-space: nowrap; }
+  #title::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(98vw, 760px); height: 138%;
+    transform: translate(-50%, -50%); border-radius: 999px;
+    background: radial-gradient(ellipse at 50% 62%, rgba(255,255,255,.97) 0 47%, rgba(255,255,255,.76) 70%, transparent 100%);
+    filter: drop-shadow(0 5px 8px rgba(255,255,255,.52)); }
+  #title span { display: inline-block; -webkit-text-stroke: 1.6px #fff8ff;
+    filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 4px 0 rgba(120,40,80,.48)) drop-shadow(0 7px 9px rgba(200,40,120,.3)); }
+  #title .t-candy { background: linear-gradient(180deg,#ffb4dc 0%,#ff5eaa 48%,#d72c8c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #title .t-blast { background: linear-gradient(180deg,#fff0a0 0%,#ffc329 52%,#e88c12 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #title .t-3d { background: linear-gradient(180deg,#a8efff 0%,#32b9f2 50%,#2076dc 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #hud {
+    margin: calc(var(--ui) * 0.5) auto 0; max-width: 760px; display: flex; align-items: center; gap: calc(var(--ui) * 0.7);
+    background: linear-gradient(180deg, #ffa6cd 0%, #ff7fb8 100%);
+    border: 2px solid #ffd3e8; border-radius: calc(var(--ui) * 1.3); padding: calc(var(--ui) * 0.55) calc(var(--ui) * 0.9);
+    box-shadow: 0 6px 18px rgba(214,51,138,0.28), inset 0 2px 0 rgba(255,255,255,0.5);
+  }
+  .hud-block { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .hud-label { font-size: clamp(12px, calc(var(--ui) * 1.05), 22px); font-weight: 900; letter-spacing: -0.3px; color: #fff; text-transform: none;
+    -webkit-text-stroke: .35px #8d3566; text-shadow: 0 2px 0 #9c3d70, 0 3px 5px rgba(92,30,75,.35); }
+  #level { font-size: calc(var(--ui) * 1.5); font-weight: 900; color: #fff; text-shadow: 0 2px 0 #d6338a; line-height: 1; }
+  .hud-mid { flex: 1 1 auto; min-width: 0; }
+  .target-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .target-row .lbl { font-size: clamp(12px, calc(var(--ui) * 1.05), 22px); font-weight: 900; color: #fff;
+    -webkit-text-stroke: .35px #8d3566; text-shadow: 0 2px 0 #9c3d70, 0 3px 5px rgba(92,30,75,.35); }
+  #target { font-size: clamp(13px, calc(var(--ui) * 1.12), 24px); font-weight: 900; color: #fff; text-shadow: 0 2px 0 #d6338a; }
+  #stars { position: absolute; z-index: 2; inset: 50% 5px auto; transform: translateY(-50%); display: flex; gap: 4px; justify-content: space-around; margin: 0; font-size: calc(var(--ui) * 1.05); line-height: 1; }
+  #stars span { filter: none; opacity: 1; transition: all .3s; }
+  #star1 { color: #ffd43b; text-shadow: 0 1px 2px #ac6d09; }
+  #star2, #star3 { color: #e93fa2; text-shadow: 0 1px 2px #9b286d; }
+  #stars span.on { filter: none; opacity: 1; transform: scale(1.15); }
+  #bar { position: relative; height: calc(var(--ui) * 0.9); background: rgba(255,255,255,0.5); border-radius: 999px; overflow: hidden; }
+  #barfill { height: 100%; width: 0%; background: linear-gradient(90deg,#fff3a0,#ffd23f); border-radius: 6px; transition: width .3s; }
+  #scoreBadge { position: relative; z-index: 1; width: calc(var(--ui) * 5.2); height: calc(var(--ui) * 5.2); min-width: calc(var(--ui) * 5.2);
+    flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+    background: radial-gradient(circle at 35% 25%, #fff3a4 0%, #ffd441 44%, #eca51a 78%, #cf7910 100%);
+    border: 3px solid #fff0a1; border-radius: 50%; padding: 4px;
+    box-shadow: 0 4px 12px rgba(160,92,13,.35), inset 0 2px 0 rgba(255,255,255,.72); }
+  #scoreBadge .hud-label { position: absolute; bottom: calc(100% + 1px); color: #fff; }
+  #score { font-size: calc(var(--ui) * 1.5); font-weight: 900; color: #fff; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 #c7780f; }
+  #movesBox { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: calc(var(--ui) * 3.8); }
+  .moves-value { display: flex; align-items: center; justify-content: center; gap: 3px; }
+  #movesIcon { font-size: calc(var(--ui) * 1.05); line-height: 1; }
+  #moves { font-size: calc(var(--ui) * 1.5); font-weight: 900; color: #fff; text-shadow: 0 2px 0 #d6338a; line-height: 1; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Board ---------- */
+  #boardWrap { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; width: 100%; touch-action: none; }
+  #board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* ---------- Bottom dock ---------- */
+  #dock { position: relative; z-index: 3; flex: 0 0 auto; display: flex; justify-content: center; align-items: center;
+    gap: clamp(8px, 2vw, 20px); padding: calc(var(--ui) * 0.4) 12px calc(var(--ui) * 0.7 + env(safe-area-inset-bottom, 0)); }
+  #dock::before { content: ""; position: absolute; z-index: 0; left: 50%; bottom: -18px; transform: translateX(-50%);
+    width: min(92%, 520px); height: calc(var(--ui) * 5.2); border: 2px solid rgba(255,255,255,.78);
+    border-bottom: 0; border-radius: 34px 34px 0 0; background: linear-gradient(180deg, rgba(255,248,253,.9), rgba(255,220,241,.82));
+    box-shadow: 0 -5px 22px rgba(173,73,145,.16), inset 0 3px 0 rgba(255,255,255,.8); pointer-events: none; }
+  #dock > * { position: relative; z-index: 1; }
+  .dock-btn { position: relative; width: calc(var(--ui) * 3.6); height: calc(var(--ui) * 3.6);
+    border-radius: calc(var(--ui) * 1.3); border: 3px solid #fff; cursor: pointer; font-size: calc(var(--ui) * 1.8);
+    display: flex; align-items: center; justify-content: center; color: #fff;
+    box-shadow: 0 5px 14px rgba(150,40,120,0.3), inset 0 2px 0 rgba(255,255,255,0.5);
+    transition: transform .12s, box-shadow .12s, filter .12s; }
+  .dock-btn:active { transform: translateY(2px) scale(0.97); }
+  .dock-btn.armed { transform: translateY(-4px) scale(1.06); box-shadow: 0 0 0 4px #fff3a0, 0 8px 20px rgba(255,180,0,0.5); }
+  .dock-btn.disabled { filter: grayscale(0.8) opacity(0.55); cursor: default; }
+  .dock-btn .cnt { position: absolute; top: calc(var(--ui) * -0.35); right: calc(var(--ui) * -0.35);
+    background: #fff; color: #d6338a; font-size: calc(var(--ui) * 0.72); font-weight: 900;
+    min-width: calc(var(--ui) * 1.4); height: calc(var(--ui) * 1.4); border-radius: 999px;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.2); border: 2px solid #ffb3d9; }
+  .dock-btn.small { width: calc(var(--ui) * 3.0); height: calc(var(--ui) * 3.0); border-radius: calc(var(--ui) * 1.1); font-size: calc(var(--ui) * 1.5); }
+  #btnRainbow { background: linear-gradient(145deg,#fff1a3,#ffb52e); }
+  #btnBomb { background: linear-gradient(145deg,#ff9cc8,#ed438f); }
+  #btnShuffle { background: linear-gradient(145deg,#9ef1ff,#39bfe9); }
+  #btnSettings { background: linear-gradient(145deg,#ffb6d3,#ed579b); }
+  .dock-spacer { width: clamp(10px, 3vw, 34px); }
+
+  /* ---------- Messages & overlay ---------- */
+  #msg { position: fixed; left: 50%; top: 34%; transform: translate(-50%,-50%); z-index: 6;
+    color: #fff; font-size: clamp(22px, 5vw, 34px); font-weight: 900; pointer-events: none;
+    opacity: 0; transition: opacity .3s; text-shadow: 0 3px 12px rgba(200,40,120,0.7); white-space: nowrap; }
+  #msg.show { opacity: 1; }
+  #overlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(90,30,120,0.48); backdrop-filter: blur(4px); }
+  #overlay.show { display: flex; }
+  #overlay .card { width: min(100%, 380px); background: #fff; border: 3px solid #ffe1f1; border-radius: 24px;
+    padding: clamp(22px, 5vw, 34px); text-align: center; box-shadow: 0 14px 44px rgba(90,30,120,0.4); color: #3a2352; }
+  #overlay h2 { margin: 0 0 8px; color: #ff3d94; font-size: clamp(26px, 6vw, 34px); }
+  #overlay p { margin: 0 0 18px; color: #6a5580; font-size: clamp(15px, 4vw, 18px); }
+  #overlay button { background: linear-gradient(90deg,#ff6fa5,#ffb03c); color: #fff; border: 0; border-radius: 14px;
+    min-height: 48px; padding: 12px 26px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 14px rgba(255,111,165,0.4); }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="sky">
+    <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="cloud c4"></div>
+    <div class="sparkle s1"></div><div class="sparkle s2"></div><div class="sparkle s3"></div>
+    <div class="sparkle s4"></div><div class="sparkle s5"></div><div class="sparkle s6"></div>
+  </div>
+
+  <div id="top">
+    <div id="title"><span class="t-candy">Candy</span> <span class="t-blast">Blast</span> <span class="t-3d">3D</span></div>
+    <div id="hud">
+      <div class="hud-block">
+        <div class="hud-label">Level</div>
+        <div id="level">1</div>
+      </div>
+      <div class="hud-mid">
+        <div class="target-row"><span class="lbl">Target</span><span id="target">1500</span></div>
+        <div id="bar"><div id="barfill"></div><div id="stars"><span id="star1">★</span><span id="star2">★</span><span id="star3">★</span></div></div>
+      </div>
+      <div id="scoreBadge">
+        <div class="hud-label">Score</div>
+        <div id="score">0</div>
+      </div>
+      <div id="movesBox">
+        <div class="hud-label">Moves</div>
+        <div class="moves-value"><div id="movesIcon" aria-hidden="true">
+          <svg width="28" height="26" viewBox="0 0 28 26" aria-hidden="true"><path d="M14 24S2 16.8 2 9.2C2 3.1 9.2 1.2 14 6c4.8-4.8 12-2.9 12 3.2C26 16.8 14 24 14 24Z" fill="#ff3b66" stroke="#fff" stroke-width="1.5"/><g transform="rotate(-42 14 12)"><rect x="10.2" y="4.3" width="7.6" height="15.4" rx="3.8" fill="#fff"/><path d="M10.2 8.1h7.6v7.8h-7.6z" fill="#ffd43b"/><path d="M10.2 4.3a3.8 3.8 0 0 1 7.6 0v3.8h-7.6z" fill="#3a86ff"/></g><ellipse cx="7" cy="8" rx="1.6" ry="2" fill="#fff" opacity=".55"/></svg>
+        </div><div id="moves">24</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="boardWrap">
+    <canvas id="board"></canvas>
+    <div id="msg"></div>
+  </div>
+
+  <div id="overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ovTitle" aria-describedby="ovText">
+    <div class="card"><h2 id="ovTitle">Game Over</h2><p id="ovText">Out of moves!</p><button id="ovBtn">Play Again</button></div>
+  </div>
+
+  <div id="dock">
+    <button class="dock-btn" id="btnRainbow" title="Color Clear: remove all of one color">
+      <svg width="34" height="34" viewBox="0 0 32 32"><defs><linearGradient id="lolli" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f12c9b"/><stop offset=".38" stop-color="#ffb928"/><stop offset=".68" stop-color="#42d766"/><stop offset="1" stop-color="#3289f5"/></linearGradient></defs><path d="m20 19 8 9" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="13" cy="12" r="10" fill="url(#lolli)" stroke="#fff" stroke-width="2"/><path d="M16 5a7 7 0 1 0 3 7c0-3-2-5-5-5-2 0-4 2-4 4s2 3 4 3" fill="none" stroke="#fff3ff" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="cnt" id="cntRainbow">3</span>
+    </button>
+    <button class="dock-btn" id="btnBomb" title="Bomb: blast a 3×3 area">
+      <svg width="30" height="30" viewBox="0 0 32 32"><circle cx="14" cy="19" r="9" fill="#2d2350" stroke="#fff" stroke-width="1.6"/><rect x="19" y="7" width="5" height="4" rx="1" fill="#ffb03c" transform="rotate(35 21 9)"/><path d="M22 8 q4 -3 6 1" stroke="#ffb03c" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="10" cy="16" r="2.2" fill="#fff" opacity=".4"/></svg>
+      <span class="cnt" id="cntBomb">3</span>
+    </button>
+    <button class="dock-btn" id="btnShuffle" title="Shuffle: rearrange the board">
+      <svg width="34" height="34" viewBox="0 0 32 32"><path d="M5 15c0-6 8-10 13-5 5 5 1 13-5 12-5-1-4-8 1-8 3 0 4 4 2 5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M5 15c0-6 8-10 13-5 5 5 1 13-5 12-5-1-4-8 1-8 3 0 4 4 2 5" fill="none" stroke="#a32bd2" stroke-width="3" stroke-linecap="round"/><path d="M22 7c3 1 5 4 5 7" fill="none" stroke="#8930c4" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <span class="cnt" id="cntShuffle">3</span>
+    </button>
+    <div class="dock-spacer"></div>
+    <button class="dock-btn small" id="btnSettings" title="Settings / New Game"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="m13 3 6 0 1 4 3 1 3-2 4 4-2 3 1 3 4 1v6l-4 1-1 3 2 3-4 4-3-2-3 1-1 4h-6l-1-4-3-1-3 2-4-4 2-3-1-3-4-1v-6l4-1 1-3-2-3 4-4 3 2 3-1z" transform="translate(0 -2) scale(.88)" fill="#fff" stroke="#b62d73" stroke-width="1.5"/><circle cx="16" cy="16" r="5" fill="#f36cab" stroke="#b62d73" stroke-width="2"/></svg></button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// ===================== Config =====================
+const COLS = 8, ROWS = 10;
+const CELL = 1.0;
+const MOVES_PER_LEVEL = 24;
+const TOOLS_PER_LEVEL = 3;
+const targetFor = (lv) => 1000 * lv;
+
+const CANDY_COLORS = [
+  { main: 0xe91d43, light: 0xff9caf }, // cherry jelly bean
+  { main: 0xffd21e, light: 0xfff1a0 }, // lemon drop
+  { main: 0x168fe8, light: 0xa8e5ff }, // blue gumdrop
+  { main: 0xa82bd0, light: 0xf2b4ff }, // striped grape
+  { main: 0x20c84c, light: 0xa9f58c }, // green gumdrop
+  { main: 0xf28a17, light: 0xffd071 }, // orange swirl
+];
+const TYPE_COUNT = CANDY_COLORS.length;
+const REFERENCE_BOARD = [
+  [0, 1, 2, 3, 0, 1, 4, 5],
+  [4, 1, 4, 2, 3, 2, 0, 4],
+  [0, 2, 3, 0, 4, 1, 3, 2],
+  [4, 5, 3, 5, 5, 0, 0, 1],
+  [1, 5, 4, 5, 1, 2, 2, 0],
+  [3, 3, 2, 1, 3, 2, 0, 1],
+  [0, 3, 0, 5, 2, 0, 5, 3],
+  [0, 2, 2, 1, 3, 4, 0, 4],
+];
+
+const key = (r, c) => r * COLS + c;
+const CELLX = (c) => (c - (COLS - 1) / 2) * CELL;
+const CELLZ = (r) => (r - (ROWS - 1) / 2) * CELL;
+const randType = () => Math.floor(Math.random() * TYPE_COUNT);
+
+// ===================== Layout / DOM refs =====================
+const boardWrap = document.getElementById('boardWrap');
+const canvas = document.getElementById('board');
+const $ = (id) => document.getElementById(id);
+
+// ===================== Scene =====================
+const scene = new THREE.Scene();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, canvas });
+renderer.setClearColor(0x000000, 0); // transparent so the CSS sky shows through
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = false;
+controls.enableRotate = false; // keep the board fixed like a classic portrait match-3 game
+controls.maxPolarAngle = Math.PI * 0.62;   // keep the view mostly frontal on the upright board
+controls.minPolarAngle = Math.PI * 0.40;
+controls.minDistance = 8;
+controls.maxDistance = 70;
+controls.enablePan = false;
+controls.enableZoom = false; // avoid wheel-zoom fighting page gestures; camera auto-frames
+controls.target.set(0, 0, 0);
+
+// Position the camera nearly straight at the upright board and pull back until the
+// whole board fits inside the wrapper with padding (accounts for perspective too).
+const _fitDir = new THREE.Vector3(0, 0, 1);
+function fitBoard() {
+  const W = Math.max(1, boardWrap.clientWidth), H = Math.max(1, boardWrap.clientHeight);
+  const fitPad = W / H < 0.82 ? 0.995 : 0.99;
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  renderer.setSize(W, H, false);
+  const hw = COLS * CELL / 2 + 0.9, hh = ROWS * CELL / 2 + 0.9;
+  const corners = [];
+  for (const x of [-hw, hw]) for (const y of [-hh, hh]) corners.push(new THREE.Vector3(x, y, 0));
+  let dist = 20;
+  for (let i = 0; i < 40; i++) {
+    camera.position.copy(_fitDir).multiplyScalar(dist);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    let m = 0;
+    for (const p of corners) { const v = p.clone().project(camera); m = Math.max(m, Math.abs(v.x), Math.abs(v.y)); }
+    dist *= m / fitPad;
+  }
+  camera.position.copy(_fitDir).multiplyScalar(dist);
+  // Center the board vertically in the space between the HUD and the dock:
+  // aiming the camera at the board's center (origin) projects it to the middle
+  // of the wrapper. (A downward target offset here lifts the board too high.)
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+fitBoard();
+
+// Lights — bright and playful
+scene.add(new THREE.AmbientLight(0xfff0f8, 0.78));
+const dir = new THREE.DirectionalLight(0xffffff, 1.25);
+dir.position.set(6, 14, 10);
+dir.castShadow = true;
+dir.shadow.mapSize.set(1024, 1024);
+dir.shadow.camera.left = -7; dir.shadow.camera.right = 7;
+dir.shadow.camera.top = 7; dir.shadow.camera.bottom = -7;
+dir.shadow.bias = -0.0005;
+scene.add(dir);
+const fill = new THREE.DirectionalLight(0xffe0f0, 0.45);
+fill.position.set(-8, 5, 6);
+scene.add(fill);
+const rim = new THREE.DirectionalLight(0x9ad8ff, 0.5);
+rim.position.set(-4, 6, -9);
+scene.add(rim);
+
+// ---- Framed board (standing upright, facing the camera) ----
+const boardGroup = new THREE.Group();
+boardGroup.rotation.x = Math.PI / 2; // stand the board upright, face toward +z (camera)
+scene.add(boardGroup);
+
+// Build a rounded-rectangle slab lying in the board's local XZ plane (face toward +y),
+// with an arbitrarily large corner radius independent of its thickness.
+function roundedSlabGeo(width, depth, thickness, radius) {
+  const s = new THREE.Shape();
+  const x0 = -width / 2, y0 = -depth / 2;
+  const r = Math.min(radius, width / 2 - 0.01, depth / 2 - 0.01);
+  s.moveTo(x0 + r, y0);
+  s.lineTo(x0 + width - r, y0);
+  s.absarc(x0 + width - r, y0 + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(x0 + width, y0 + depth - r);
+  s.absarc(x0 + width - r, y0 + depth - r, r, 0, Math.PI / 2, false);
+  s.lineTo(x0 + r, y0 + depth);
+  s.absarc(x0 + r, y0 + depth - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(x0, y0 + r);
+  s.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5, false);
+  const bevel = 0.05;
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: Math.max(0.02, thickness - bevel * 2), bevelEnabled: true,
+    bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 24,
+  });
+  geo.translate(0, 0, -(thickness - bevel * 2) / 2);
+  geo.rotateX(Math.PI / 2); // shape depth -> local z, thickness -> local y
+  return geo;
+}
+
+const surface = new THREE.Mesh(
+  roundedSlabGeo(COLS * CELL + 0.5, ROWS * CELL + 0.5, 0.4, 0.55),
+  new THREE.MeshPhysicalMaterial({ color: 0xffeaf3, roughness: 0.55, clearcoat: 0.4 })
+);
+surface.position.y = -0.55;
+surface.receiveShadow = true;
+boardGroup.add(surface);
+
+const frame = new THREE.Mesh(
+  roundedSlabGeo(COLS * CELL + 1.1, ROWS * CELL + 1.1, 0.5, 0.7),
+  new THREE.MeshPhysicalMaterial({ color: 0xff5c9d, roughness: 0.4, clearcoat: 0.6 })
+);
+frame.position.y = -0.7;
+frame.castShadow = true; frame.receiveShadow = true;
+boardGroup.add(frame);
+
+const goldTrim = new THREE.Mesh(
+  roundedSlabGeo(COLS * CELL + 1.4, ROWS * CELL + 1.4, 0.6, 0.85),
+  new THREE.MeshPhysicalMaterial({ color: 0xffd77a, roughness: 0.34, clearcoat: 0.8 })
+);
+goldTrim.position.y = -0.9;
+goldTrim.castShadow = true; goldTrim.receiveShadow = true;
+boardGroup.add(goldTrim);
+
+// Soft lavender tile wells behind each candy
+const wellGeo = new RoundedBoxGeometry(0.9, 0.06, 0.9, 2, 0.1);
+const wellMat = new THREE.MeshPhysicalMaterial({ color: 0xe7dcff, roughness: 0.65, clearcoat: 0.25 });
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  const well = new THREE.Mesh(wellGeo, wellMat);
+  well.position.set(CELLX(c), -0.30, CELLZ(r));
+  well.receiveShadow = true;
+  boardGroup.add(well);
+}
+
+// ===================== Candy factory =====================
+function glossy(color, intensity = 0.08) {
+  return new THREE.MeshPhysicalMaterial({
+    color, roughness: 0.22, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.12,
+    emissive: color, emissiveIntensity: intensity,
+  });
+}
+function randOnSphere(radius) { return new THREE.Vector3().randomDirection().multiplyScalar(radius); }
+
+function addSpecialOverlay(g, body, special, col) {
+  if (special === 'row' || special === 'col') {
+    const glow = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0.32,
+      emissive: 0xffffff, emissiveIntensity: 0.5,
+    });
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.47, 20, 16), glow));
+    const arrowMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.7, roughness: 0.3 });
+    const alongX = special === 'row';
+    for (const d of [-1, 1]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 12), arrowMat);
+      if (alongX) { cone.rotation.z = -d * Math.PI / 2; cone.position.x = d * 0.54; }
+      else { cone.rotation.x = d * Math.PI / 2; cone.position.z = d * 0.54; }
+      g.add(cone);
+    }
+  } else if (special === 'wrapped') {
+    const wrap = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), new THREE.MeshPhysicalMaterial({
+      color: col.light, roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0.5,
+      emissive: col.main, emissiveIntensity: 0.55, flatShading: true,
+    }));
+    g.add(wrap);
+    const tm = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, emissive: col.light, emissiveIntensity: 0.5 });
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 10), tm);
+      cone.position.set(dx * 0.42, dy * 0.42, 0);
+      cone.lookAt(dx * 3, dy * 3, 0); cone.rotateX(Math.PI / 2);
+      g.add(cone);
+    }
+  } else if (special === 'bomb') {
+    const bomb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 18), new THREE.MeshPhysicalMaterial({
+      color: 0x241d3d, roughness: 0.18, clearcoat: 1, emissive: 0x150f2a, emissiveIntensity: 0.35,
+    }));
+    g.add(bomb);
+    const dots = [0xff3b5c, 0xff9f1c, 0xffd23f, 0x22dd6e, 0x3a86ff, 0xb052ff];
+    for (let i = 0; i < 24; i++) {
+      const c = dots[i % dots.length];
+      const dm = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshPhysicalMaterial({ color: c, emissive: c, emissiveIntensity: 0.5, roughness: 0.3 }));
+      dm.position.copy(randOnSphere(0.38));
+      g.add(dm);
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.03, 8, 36), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+    ring.rotation.x = Math.PI / 2;
+    g.add(ring);
+  }
+}
+
+function makeCandyGroup(type, special = null) {
+  const g = new THREE.Group();
+  g.userData.isCandy = true;
+  const col = CANDY_COLORS[type];
+  const bodyMat = glossy(col.main);
+  let body;
+  switch (type) {
+    case 0: body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.34, 8, 16), bodyMat);
+      body.rotation.z = Math.PI / 2; body.scale.set(1, 1, 0.82); break;
+    case 1: {
+      body = new THREE.Mesh(new THREE.SphereGeometry(0.35, 28, 20), bodyMat);
+      body.scale.set(0.78, 0.68, 1.08);
+      break;
+    }
+    case 2: {
+      body = new THREE.Group();
+      body.add(new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.64, 0.52, 5, 0.16), bodyMat));
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xe9fbff, transparent: true, opacity: 0.72 }));
+      shine.scale.set(0.8, 0.38, 0.72); shine.position.set(-0.14, 0.29, 0.17); body.add(shine);
+      break;
+    }
+    case 3: {
+      body = new THREE.Group();
+      body.add(new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 20), bodyMat));
+      const stripeMat = new THREE.MeshPhysicalMaterial({ color: 0xffeaff, roughness: 0.26, clearcoat: 1 });
+      for (const z of [-0.2, -0.07, 0.07, 0.2]) {
+        const width = 2 * Math.sqrt(0.35 * 0.35 - z * z) * 0.92;
+        const stripe = new THREE.Mesh(new RoundedBoxGeometry(width, 0.045, 0.065, 3, 0.025), stripeMat);
+        stripe.position.set(0, Math.sqrt(0.35 * 0.35 - z * z) * 0.92, z);
+        body.add(stripe);
+      }
+      break;
+    }
+    case 4: {
+      body = new THREE.Group();
+      const gumdrop = new THREE.Mesh(new THREE.LatheGeometry([
+        new THREE.Vector2(0, -0.34), new THREE.Vector2(0.23, -0.32), new THREE.Vector2(0.34, -0.16),
+        new THREE.Vector2(0.35, 0.02), new THREE.Vector2(0.28, 0.2), new THREE.Vector2(0.15, 0.34), new THREE.Vector2(0, 0.4)
+      ], 28), bodyMat);
+      gumdrop.rotation.x = Math.PI / 2; body.add(gumdrop);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshBasicMaterial({ color: 0xeaffd7, transparent: true, opacity: 0.72 }));
+      shine.scale.set(0.72, 0.34, 1.25); shine.position.set(-0.12, 0.27, 0.11); body.add(shine);
+      break;
+    }
+    case 5: {
+      body = new THREE.Group();
+      const round = new THREE.Mesh(new THREE.SphereGeometry(0.35, 28, 20), bodyMat);
+      round.scale.y = 0.68; body.add(round);
+      const swirlMat = new THREE.MeshPhysicalMaterial({ color: 0xfff0c8, roughness: 0.28, clearcoat: 0.9 });
+      const points = [];
+      for (let i = 0; i <= 72; i++) {
+        const t = i / 72 * Math.PI * 4, radius = 0.015 + i / 72 * 0.25;
+        points.push(new THREE.Vector3(Math.cos(t) * radius, 0.245, Math.sin(t) * radius));
+      }
+      const spiral = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 72, 0.027, 8, false), swirlMat);
+      body.add(spiral);
+      break;
+    }
+    default: body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), bodyMat);
+  }
+  g.add(body);
+  if (special) addSpecialOverlay(g, body, special, col);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+function disposeGroup(g) {
+  g.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+  });
+}
+
+// ===================== Game state =====================
+let board = [];
+let busy = false;
+let gameOver = false;
+let score = 30, level = 1, movesLeft = MOVES_PER_LEVEL, target = targetFor(1);
+let selected = null;
+
+// Dock power-up tools (consumable per level)
+const tools = { rainbow: TOOLS_PER_LEVEL, bomb: TOOLS_PER_LEVEL, shuffle: TOOLS_PER_LEVEL };
+let armedTool = null;
+
+const cellAt = (k) => board[Math.floor(k / COLS)][k % COLS];
+
+function clearBoardMeshes() {
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const candy = board[r] && board[r][c];
+    if (candy && candy.mesh) { boardGroup.remove(candy.mesh); disposeGroup(candy.mesh); }
+  }
+}
+function placeCandy(r, c, type, special = null) {
+  const mesh = makeCandyGroup(type, special);
+  mesh.position.set(CELLX(c), 0, CELLZ(r));
+  boardGroup.add(mesh);
+  return { type, special, mesh, y: 0, targetY: 0, scale: 1 };
+}
+function createInitialBoard(layout = null) {
+  clearBoardMeshes();
+  board = [];
+  for (let r = 0; r < ROWS; r++) {
+    board[r] = [];
+    for (let c = 0; c < COLS; c++) {
+      let t;
+      if (layout && layout[r] && layout[r][c] != null) t = layout[r][c];
+      else {
+        do { t = randType(); }
+        while ((c >= 2 && board[r][c - 1].type === t && board[r][c - 2].type === t) ||
+               (r >= 2 && board[r - 1][c].type === t && board[r - 2][c].type === t));
+      }
+      board[r][c] = placeCandy(r, c, t);
+    }
+  }
+}
+
+// ===================== Match detection =====================
+function runCells(run) {
+  const out = [];
+  if (run.dir === 'h') { for (let c = run.c0; c <= run.c1; c++) out.push(key(run.r, c)); }
+  else { for (let r = run.r0; r <= run.r1; r++) out.push(key(r, run.c)); }
+  return out;
+}
+function findRuns() {
+  const hruns = [], vruns = [];
+  for (let r = 0; r < ROWS; r++) {
+    let start = 0;
+    for (let c = 1; c <= COLS; c++) {
+      if (c < COLS && board[r][c].type === board[r][start].type) continue;
+      if (c - start >= 3) hruns.push({ dir: 'h', r, c0: start, c1: c - 1, len: c - start, type: board[r][start].type });
+      start = c;
+    }
+  }
+  for (let c = 0; c < COLS; c++) {
+    let start = 0;
+    for (let r = 1; r <= ROWS; r++) {
+      if (r < ROWS && board[r][c].type === board[start][c].type) continue;
+      if (r - start >= 3) vruns.push({ dir: 'v', c, r0: start, r1: r - 1, len: r - start, type: board[start][c].type });
+      start = r;
+    }
+  }
+  return { hruns, vruns };
+}
+
+function planPowerUps(hruns, vruns, swapPositions) {
+  const specials = [], exclude = new Set(), used = new Set();
+  const swapKeys = swapPositions.map(p => key(p.r, p.c));
+  const claim = (r, c) => { const k = key(r, c); if (used.has(k)) return false; used.add(k); exclude.add(k); return true; };
+  for (const hr of hruns) for (const vr of vruns) {
+    if (hr.type !== vr.type) continue;
+    if (hr.r >= vr.r0 && hr.r <= vr.r1 && vr.c >= hr.c0 && vr.c <= hr.c1) {
+      const r = hr.r, c = vr.c;
+      if (claim(r, c)) specials.push({ r, c, special: 'wrapped', type: hr.type });
+    }
+  }
+  const straight = (run) => {
+    if (run.len < 4) return;
+    let pos = null;
+    if (run.dir === 'h') {
+      for (const sk of swapKeys) { const sr = Math.floor(sk / COLS), sc = sk % COLS; if (sr === run.r && sc >= run.c0 && sc <= run.c1) { pos = { r: run.r, c: sc }; break; } }
+      if (!pos) pos = { r: run.r, c: Math.floor((run.c0 + run.c1) / 2) };
+    } else {
+      for (const sk of swapKeys) { const sr = Math.floor(sk / COLS), sc = sk % COLS; if (sc === run.c && sr >= run.r0 && sr <= run.r1) { pos = { r: sr, c: run.c }; break; } }
+      if (!pos) pos = { r: Math.floor((run.r0 + run.r1) / 2), c: run.c };
+    }
+    const k = key(pos.r, pos.c);
+    if (used.has(k)) return;
+    if (run.len >= 5) { if (claim(pos.r, pos.c)) specials.push({ ...pos, special: 'bomb', type: run.type }); }
+    else { if (claim(pos.r, pos.c)) specials.push({ ...pos, special: run.dir === 'h' ? 'row' : 'col', type: run.type }); }
+  };
+  hruns.forEach(straight); vruns.forEach(straight);
+  return { specials, exclude };
+}
+
+function blastCellsFor(d) {
+  const s = new Set();
+  if (d.special === 'row') { for (let c = 0; c < COLS; c++) s.add(key(d.r, c)); }
+  else if (d.special === 'col') { for (let r = 0; r < ROWS; r++) s.add(key(r, d.c)); }
+  else if (d.special === 'wrapped') {
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const r = d.r + dr, c = d.c + dc;
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) s.add(key(r, c));
+    }
+  } else if (d.special === 'bomb') {
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      if (board[r][c] && board[r][c].type === d.targetColor) s.add(key(r, c));
+    }
+    s.add(key(d.r, d.c));
+  }
+  return s;
+}
+
+// ===================== Animations =====================
+const tweens = [];
+function tween(obj, prop, to, dur, ease = t => t, onDone) {
+  tweens.push({ obj, prop, from: obj[prop], to, dur, t: 0, ease, onDone });
+}
+const easeOutBack = t => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+function dropCandy(candy) { candy.y = candy.targetY + 6; tween(candy, 'y', candy.targetY, 0.45, easeOutBack); }
+function popCandy(candy, onDone) { tween(candy, 'scale', 0.0, 0.22, easeOutCubic, onDone); }
+
+function spawnBurst(r, c, color, big) {
+  const geo = new THREE.TorusGeometry(0.5, 0.07, 8, 36);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(CELLX(c), CELLZ(r), 0.3);
+  boardGroup.add(m);
+  const reach = big ? 6 : 3.4;
+  tween(m.scale, 'x', reach, 0.5, easeOutCubic);
+  tween(m.scale, 'y', reach, 0.5, easeOutCubic);
+  tween(m.scale, 'z', reach, 0.5, easeOutCubic);
+  tween(mat, 'opacity', 0, 0.5, easeOutCubic, () => { boardGroup.remove(m); geo.dispose(); mat.dispose(); });
+}
+function rebuildCandy(candy, r, c) {
+  boardGroup.remove(candy.mesh);
+  disposeGroup(candy.mesh);
+  const g = makeCandyGroup(candy.type, candy.special);
+  g.position.set(CELLX(c), candy.y, CELLZ(r));
+  boardGroup.add(g);
+  candy.mesh = g;
+}
+async function popCells(clear) {
+  const cells = [...clear].map(k => ({ r: Math.floor(k / COLS), c: k % COLS }));
+  await new Promise(res => {
+    let pending = cells.length;
+    if (pending === 0) { res(); return; }
+    cells.forEach(({ r, c }) => {
+      const candy = board[r][c];
+      if (!candy || !candy.mesh) { if (--pending === 0) res(); return; }
+      popCandy(candy, () => {
+        boardGroup.remove(candy.mesh);
+        disposeGroup(candy.mesh);
+        if (--pending === 0) res();
+      });
+    });
+  });
+  cells.forEach(({ r, c }) => { board[r][c] = null; });
+}
+async function gravityAndRefill() {
+  const fell = new Set();
+  for (let c = 0; c < COLS; c++) {
+    let write = ROWS - 1;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (board[r][c] && board[r][c].mesh) {
+        if (write !== r) { const candy = board[r][c]; board[write][c] = candy; board[r][c] = null; fell.add(candy); }
+        write--;
+      }
+    }
+    for (let r = write; r >= 0; r--) {
+      const candy = placeCandy(r, c, randType());
+      board[r][c] = candy; fell.add(candy);
+    }
+  }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const candy = board[r][c];
+    candy.targetY = 0;
+    candy.mesh.position.x = CELLX(c);
+    candy.mesh.position.z = CELLZ(r);
+    if (fell.has(candy)) dropCandy(candy);
+  }
+  await wait(430);
+}
+
+// ===================== Core cascade loop =====================
+async function resolveBoard(swapSeeds = [], swapPositions = []) {
+  let chain = 0;
+  let seeds = [...swapSeeds];
+  let guard = 0;
+  while (guard++ < 60) {
+    chain++;
+    const { hruns, vruns } = findRuns();
+    const matchCells = new Set();
+    hruns.forEach(run => runCells(run).forEach(k => matchCells.add(k)));
+    vruns.forEach(run => runCells(run).forEach(k => matchCells.add(k)));
+    const { specials, exclude } = planPowerUps(hruns, vruns, swapPositions);
+    const clear = new Set(matchCells);
+    exclude.forEach(k => clear.delete(k));
+
+    const queue = [...seeds];
+    for (const k of clear) {
+      const cd = cellAt(k);
+      if (cd && cd.special) queue.push({ r: Math.floor(k / COLS), c: k % COLS, special: cd.special, targetColor: cd.special === 'bomb' ? randType() : undefined });
+    }
+    const processed = new Set(), blast = new Set(), detonated = [];
+    while (queue.length) {
+      const d = queue.shift();
+      const k = key(d.r, d.c);
+      if (processed.has(k)) continue;
+      processed.add(k);
+      detonated.push(d);
+      for (const kk of blastCellsFor(d)) {
+        blast.add(kk);
+        const rr = Math.floor(kk / COLS), cc = kk % COLS;
+        const cd = board[rr] && board[rr][cc];
+        if (cd && cd.special && !processed.has(kk)) queue.push({ r: rr, c: cc, special: cd.special, targetColor: cd.special === 'bomb' ? randType() : undefined });
+      }
+    }
+    blast.forEach(k => clear.add(k));
+    exclude.forEach(k => clear.delete(k));
+    if (clear.size === 0 && specials.length === 0) break;
+
+    const gained = clear.size * 10 * chain + detonated.length * 40 + specials.length * 60;
+    score += gained;
+    showMsg(chain > 1 ? `Combo x${chain}!  +${gained}` : `+${gained}`);
+    updateHUD();
+    detonated.forEach(d => {
+      const col = d.special === 'bomb' ? 0xffffff : CANDY_COLORS[board[d.r]?.[d.c]?.type ?? 0]?.main ?? 0xffffff;
+      spawnBurst(d.r, d.c, col, d.special === 'bomb');
+    });
+    await popCells(clear);
+    for (const sp of specials) {
+      const candy = board[sp.r][sp.c];
+      if (!candy) continue;
+      candy.special = sp.special;
+      rebuildCandy(candy, sp.r, sp.c);
+    }
+    await gravityAndRefill();
+    seeds = []; swapPositions = [];
+  }
+}
+
+// ===================== Swap =====================
+function areNeighbors(a, b) { return (Math.abs(a.r - b.r) + Math.abs(a.c - b.c)) === 1; }
+function animateToCell(candy, r, c) {
+  const x = CELLX(c), z = CELLZ(r);
+  const sx = candy.mesh.position.x, sz = candy.mesh.position.z;
+  const t0 = performance.now(), dur = 200;
+  (function step() {
+    const k = Math.min(1, (performance.now() - t0) / dur);
+    const e = easeOutCubic(k);
+    candy.mesh.position.x = sx + (x - sx) * e;
+    candy.mesh.position.z = sz + (z - sz) * e;
+    if (k < 1) requestAnimationFrame(step);
+  })();
+}
+async function trySwap(a, b) {
+  if (busy || gameOver) return false;
+  const ca = board[a.r][a.c], cb = board[b.r][b.c];
+  if (!ca || !cb) return false;
+  busy = true;
+  clearSelection();
+  board[a.r][a.c] = cb; board[b.r][b.c] = ca;
+  animateToCell(ca, b.r, b.c);
+  animateToCell(cb, a.r, a.c);
+  await wait(200);
+  const swapSeeds = [];
+  if (ca.special) swapSeeds.push({ r: b.r, c: b.c, special: ca.special, targetColor: cb.type });
+  if (cb.special) swapSeeds.push({ r: a.r, c: a.c, special: cb.special, targetColor: ca.type });
+  const { hruns, vruns } = findRuns();
+  if (swapSeeds.length === 0 && hruns.length === 0 && vruns.length === 0) {
+    board[a.r][a.c] = ca; board[b.r][b.c] = cb;
+    animateToCell(ca, a.r, a.c);
+    animateToCell(cb, b.r, b.c);
+    await wait(200);
+    busy = false;
+    return false;
+  }
+  movesLeft--;
+  updateHUD();
+  await resolveBoard(swapSeeds, [{ r: b.r, c: b.c }, { r: a.r, c: a.c }]);
+  afterMove();
+  busy = false;
+  return true;
+}
+
+// ===================== Dock power-up tools =====================
+function armTool(name) {
+  if (busy || gameOver) return;
+  armedTool = (armedTool === name) ? null : name;
+  clearSelection();
+  updateDock();
+  if (armedTool) showMsg(name === 'rainbow' ? 'Tap a candy to clear its color' : 'Tap a candy to blast');
+}
+function updateDock() {
+  $('cntRainbow').textContent = tools.rainbow;
+  $('cntBomb').textContent = tools.bomb;
+  $('cntShuffle').textContent = tools.shuffle;
+  $('btnRainbow').classList.toggle('armed', armedTool === 'rainbow');
+  $('btnBomb').classList.toggle('armed', armedTool === 'bomb');
+  $('btnRainbow').classList.toggle('disabled', tools.rainbow <= 0);
+  $('btnBomb').classList.toggle('disabled', tools.bomb <= 0);
+  $('btnShuffle').classList.toggle('disabled', tools.shuffle <= 0);
+}
+async function applyToolAt(cell) {
+  const name = armedTool;
+  armedTool = null; updateDock();
+  if (tools[name] <= 0 || busy || gameOver) return;
+  const candy = board[cell.r][cell.c];
+  if (!candy) return;
+  busy = true;
+  tools[name]--;
+  updateDock();
+  clearSelection();
+  if (name === 'rainbow') {
+    await resolveBoard([{ r: cell.r, c: cell.c, special: 'bomb', targetColor: candy.type }]);
+  } else if (name === 'bomb') {
+    await resolveBoard([{ r: cell.r, c: cell.c, special: 'wrapped' }]);
+  } else if (name === 'shuffle') {
+    showMsg('Shuffle!');
+    await wait(250);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const cd = board[r][c];
+      const t = randType();
+      if (cd.type !== t || cd.special) { cd.type = t; cd.special = null; rebuildCandy(cd, r, c); }
+    }
+    await resolveBoard();
+    if (!hasValidMove()) await ensureMovesAvailable();
+  }
+  updateHUD();
+  busy = false;
+}
+
+// ===================== Level flow =====================
+function afterMove() {
+  if (score >= target) {
+    level++;
+    target = targetFor(level);
+    movesLeft = MOVES_PER_LEVEL;
+    tools.rainbow = tools.bomb = tools.shuffle = TOOLS_PER_LEVEL;
+    armedTool = null;
+    showMsg(`Level ${level}!  Keep going!`);
+  } else if (movesLeft <= 0) {
+    gameOver = true;
+    showGameOver();
+  }
+  updateHUD();
+  updateDock();
+  if (!gameOver) ensureMovesAvailable();
+}
+function showGameOver() {
+  $('ovTitle').textContent = 'Game Over';
+  $('ovText').textContent = `You reached level ${level} with ${score} points.`;
+  $('overlay').setAttribute('aria-hidden', 'false');
+  $('overlay').classList.add('show');
+  $('ovBtn').focus();
+}
+$('ovBtn').addEventListener('click', () => {
+  score = 30; level = 1; movesLeft = MOVES_PER_LEVEL; target = targetFor(1); gameOver = false;
+  tools.rainbow = tools.bomb = tools.shuffle = TOOLS_PER_LEVEL;
+  armedTool = null;
+  $('overlay').setAttribute('aria-hidden', 'true');
+  $('overlay').classList.remove('show');
+  createInitialBoard();
+  updateHUD();
+  updateDock();
+});
+
+function hasValidMove() {
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (board[r][c] && board[r][c].special) return true;
+  const test = (r1, c1, r2, c2) => {
+    [board[r1][c1], board[r2][c2]] = [board[r2][c2], board[r1][c1]];
+    const { hruns, vruns } = findRuns();
+    [board[r1][c1], board[r2][c2]] = [board[r2][c2], board[r1][c1]];
+    return hruns.length > 0 || vruns.length > 0;
+  };
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (c + 1 < COLS && test(r, c, r, c + 1)) return true;
+    if (r + 1 < ROWS && test(r, c, r + 1, c)) return true;
+  }
+  return false;
+}
+async function ensureMovesAvailable() {
+  if (hasValidMove()) return;
+  showMsg('No moves — reshuffling!');
+  await wait(400);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const candy = board[r][c];
+    const t = randType();
+    if (candy.type !== t || candy.special) { candy.type = t; candy.special = null; rebuildCandy(candy, r, c); }
+  }
+  await resolveBoard();
+  if (!hasValidMove()) await ensureMovesAvailable();
+}
+
+// ===================== Selection / input =====================
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const selRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.56, 0.06, 12, 40),
+  new THREE.MeshBasicMaterial({ color: 0xffffff })
+);
+selRing.visible = false;
+boardGroup.add(selRing);
+
+function pick(e) {
+  const rect = canvas.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const groups = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (board[r][c]) groups.push(board[r][c].mesh);
+  const hits = raycaster.intersectObjects(groups, true);
+  if (!hits.length) return null;
+  let obj = hits[0].object;
+  while (obj && !obj.userData.isCandy) obj = obj.parent;
+  if (!obj) return null;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (board[r][c] && board[r][c].mesh === obj) return { r, c };
+  return null;
+}
+function clearSelection() { selected = null; selRing.visible = false; }
+function selectCell(cell) { selected = cell; selRing.position.set(CELLX(cell.c), CELLZ(cell.r), 0.12); selRing.visible = true; }
+
+// Single unified pointer state machine: handles tap-select (mouse + touch) and swipe (touch).
+let pDown = null;     // { x, y, cell }
+let pConsumed = false;
+const SWIPE_PX = 22;  // minimum one-cell swipe distance
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (busy || gameOver || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const cell = pick(e);
+  if (!cell) return;
+  pDown = { x: e.clientX, y: e.clientY, cell };
+  pConsumed = false;
+  e.preventDefault();
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!pDown || pConsumed) return;
+  const dx = e.clientX - pDown.x, dy = e.clientY - pDown.y;
+  if (Math.hypot(dx, dy) < SWIPE_PX) return;
+  pConsumed = true;
+  const c0 = pDown.cell;
+  let target;
+  if (Math.abs(dx) > Math.abs(dy)) target = { r: c0.r, c: c0.c + (dx > 0 ? 1 : -1) };
+  else target = { r: c0.r + (dy > 0 ? 1 : -1), c: c0.c };
+  if (target.r < 0 || target.r >= ROWS || target.c < 0 || target.c >= COLS) return;
+  if (armedTool) applyToolAt(c0);
+  else trySwap(c0, target);
+});
+window.addEventListener('pointerup', (e) => {
+  if (!pDown) return;
+  const pd = pDown; pDown = null;
+  if (pConsumed) return;
+  // Tap (mouse click or touch tap): select / swap / apply tool
+  const cell = pd.cell;
+  if (armedTool) { applyToolAt(cell); return; }
+  if (!selected) selectCell(cell);
+  else if (selected.r === cell.r && selected.c === cell.c) clearSelection();
+  else if (areNeighbors(selected, cell)) trySwap(selected, cell);
+  else selectCell(cell);
+});
+// Swallow the synthetic mouse click that follows a touch, so it can't cause a duplicate swap.
+canvas.addEventListener('click', (e) => { if (pConsumed) { e.preventDefault(); e.stopPropagation(); } }, true);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// Prevent page scroll / pinch-zoom over the board.
+boardWrap.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+boardWrap.addEventListener('touchstart', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
+// Dock buttons
+$('btnRainbow').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); armTool('rainbow'); });
+$('btnBomb').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); armTool('bomb'); });
+$('btnShuffle').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); doShuffle(); });
+$('btnSettings').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); $('ovBtn').click(); });
+async function doShuffle() {
+  if (busy || gameOver || tools.shuffle <= 0) return;
+  tools.shuffle--; updateDock();
+  showMsg('Shuffle!');
+  await wait(200);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const cd = board[r][c]; const t = randType();
+    if (cd.type !== t || cd.special) { cd.type = t; cd.special = null; rebuildCandy(cd, r, c); }
+  }
+  await resolveBoard();
+  if (!hasValidMove()) await ensureMovesAvailable();
+  updateHUD();
+}
+
+// ===================== HUD =====================
+function updateHUD() {
+  $('score').textContent = score;
+  $('moves').textContent = Math.max(0, movesLeft);
+  $('level').textContent = level;
+  $('target').textContent = target;
+  const pct = Math.min(1, score / target);
+  $('barfill').style.width = (pct * 100) + '%';
+  $('star1').classList.toggle('on', pct >= 0.5);
+  $('star2').classList.toggle('on', pct >= 0.75);
+  $('star3').classList.toggle('on', pct >= 1);
+}
+function showMsg(text) {
+  const el = $('msg');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(showMsg._t);
+  showMsg._t = setTimeout(() => el.classList.remove('show'), 1000);
+}
+
+// ===================== Loop =====================
+function updateTweens(dt) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i];
+    tw.t += dt;
+    const k = Math.min(1, tw.t / tw.dur);
+    tw.obj[tw.prop] = tw.from + (tw.to - tw.from) * tw.ease(k);
+    if (k >= 1) { tweens.splice(i, 1); tw.onDone && tw.onDone(); }
+  }
+}
+const clock = new THREE.Clock();
+function animate() {
+  const dt = clock.getDelta();
+  updateTweens(dt);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const candy = board[r][c];
+    if (!candy) continue;
+    candy.mesh.position.y = candy.y;
+    candy.mesh.scale.setScalar(candy.scale);
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+
+function onResize() { fitBoard(); }
+addEventListener('resize', onResize);
+if (window.ResizeObserver) new ResizeObserver(onResize).observe(boardWrap);
+addEventListener('orientationchange', () => setTimeout(onResize, 250));
+
+// ===================== Boot =====================
+createInitialBoard(REFERENCE_BOARD);
+fitBoard();
+updateHUD();
+updateDock();
+animate();
+
+// Debug/testing hook (harmless in production).
+window.__m3 = {
+  board: () => board,
+  isBusy: () => busy,
+  state: () => ({ score, movesLeft, level, target, busy, gameOver, armedTool, tools: { ...tools } }),
+  toScreen: (r, c) => {
+    const p = boardGroup.localToWorld(new THREE.Vector3(CELLX(c), 0, CELLZ(r)));
+    const v = p.project(camera);
+    const rect = canvas.getBoundingClientRect();
+    return { x: rect.left + (v.x * 0.5 + 0.5) * rect.width, y: rect.top + (-v.y * 0.5 + 0.5) * rect.height };
+  },
+  canvasRect: () => { const b = canvas.getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; },
+  boardTypes: () => board.map(row => row.map(c => (c ? c.type : null))),
+  boardSpecials: () => board.map(row => row.map(c => (c ? c.special || null : null))),
+  forceBoard: (types) => { clearBoardMeshes(); board = types.map((row, r) => row.map((t, c) => placeCandy(r, c, t))); },
+  setSpecial: (r, c, special) => { const candy = board[r][c]; candy.special = special; rebuildCandy(candy, r, c); },
+  debugSwap: (a, b) => trySwap(a, b),
+  // Simulate a touch drag (swipe) from cell a toward cell b through the real pointer handlers.
+  debugSwipe: (a, b) => {
+    const ra = boardGroup.localToWorld(new THREE.Vector3(CELLX(a.c), 0, CELLZ(a.r))).project(camera);
+    const rb = boardGroup.localToWorld(new THREE.Vector3(CELLX(b.c), 0, CELLZ(b.r))).project(camera);
+    const rect = canvas.getBoundingClientRect();
+    const toPx = (v) => ({ x: rect.left + (v.x * 0.5 + 0.5) * rect.width, y: rect.top + (-v.y * 0.5 + 0.5) * rect.height });
+    const p0 = toPx(ra), p1 = toPx(rb);
+    const ev = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+    ev('pointerdown', p0.x, p0.y);
+    ev('pointermove', p0.x + (p1.x - p0.x) * 0.6, p0.y + (p1.y - p0.y) * 0.6);
+    ev('pointerup', p1.x, p1.y);
+  },
+  // Simulate a tap through the real pointer handlers.
+  debugTap: (cell) => {
+    const rp = boardGroup.localToWorld(new THREE.Vector3(CELLX(cell.c), 0, CELLZ(cell.r))).project(camera);
+    const rect = canvas.getBoundingClientRect();
+    const x = rect.left + (rp.x * 0.5 + 0.5) * rect.width, y = rect.top + (-rp.y * 0.5 + 0.5) * rect.height;
+    const ev = (type) => canvas.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+    ev('pointerdown'); ev('pointerup');
+  },
+  armTool,
+  applyToolAt,
+  // Probe: does picking resolve at a cell's projected screen point?
+  debugPick: (cell) => {
+    const rp = boardGroup.localToWorld(new THREE.Vector3(CELLX(cell.c), 0, CELLZ(cell.r))).project(camera);
+    const rect = canvas.getBoundingClientRect();
+    const x = rect.left + (rp.x * 0.5 + 0.5) * rect.width, y = rect.top + (-rp.y * 0.5 + 0.5) * rect.height;
+    return { x, y, picked: pick({ clientX: x, clientY: y, pointerType: 'touch' }) };
+  },
+  selected: () => selected,
+  controls,
+  camera,
+  recenter: () => { controls.target.set(0, 0, 0); fitBoard(); },
+  cam: () => {
+    const v = new THREE.Vector3(0, 0, 0).project(camera);
+    const rect = canvas.getBoundingClientRect();
+    return { pos: camera.position.toArray().map(n => +n.toFixed(2)), target: controls.target.toArray().map(n => +n.toFixed(2)), originScreenY: Math.round(rect.top + (-v.y * 0.5 + 0.5) * rect.height) };
+  },
+};
+</script>
+</body>
+</html>
