@@ -154,6 +154,13 @@
   .pm-btn:active { transform: translateY(1px); }
   .pm-resume { background: linear-gradient(90deg,#3ad29f,#1fbf8f); box-shadow: 0 4px 14px rgba(31,191,143,0.4); }
   .pm-restart { background: linear-gradient(90deg,#ff6fa5,#ffb03c); box-shadow: 0 4px 14px rgba(255,111,165,0.4); }
+  .pm-audio { margin-top: 18px; padding-top: 14px; border-top: 2px solid #f1e6fb; display: flex; flex-direction: column; gap: 10px; }
+  .audio-row { display: flex; align-items: center; gap: 12px; }
+  .audio-toggle { width: 42px; height: 42px; flex: 0 0 42px; border: 2px solid #ffb3d9; border-radius: 12px;
+    background: #fff; font-size: 18px; cursor: pointer; line-height: 1; padding: 0; }
+  .audio-toggle.muted { opacity: 0.45; filter: grayscale(1); }
+  .audio-label { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: #5b4a72; }
+  .audio-label input[type=range] { flex: 1 1 auto; accent-color: #ff5eaa; height: 20px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -204,6 +211,16 @@
       <div class="pm-buttons">
         <button id="pmResume" class="pm-btn pm-resume">▶ Resume</button>
         <button id="pmRestart" class="pm-btn pm-restart">↻ Restart</button>
+      </div>
+      <div class="pm-audio">
+        <div class="audio-row">
+          <button id="musMute" class="audio-toggle" aria-pressed="true">🎵</button>
+          <label class="audio-label">Music<input id="musVol" type="range" min="0" max="1" step="0.05" /></label>
+        </div>
+        <div class="audio-row">
+          <button id="sfxMute" class="audio-toggle" aria-pressed="true">🔊</button>
+          <label class="audio-label">SFX<input id="sfxVol" type="range" min="0" max="1" step="0.05" /></label>
+        </div>
       </div>
     </div>
   </div>
@@ -665,6 +682,10 @@ const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 function dropCandy(candy) { candy.y = candy.targetY + 6; tween(candy, 'y', candy.targetY, 0.45, easeOutBack); }
 function popCandy(candy, onDone) { tween(candy, 'scale', 0.0, 0.22, easeOutCubic, onDone); }
+// Brief scale wobble so a rejected swap reads clearly before the candies settle back.
+function wobbleCandy(candy) {
+  tween(candy, 'scale', 1.16, 0.08, easeOutCubic, () => tween(candy, 'scale', 1.0, 0.14, easeOutBack));
+}
 
 function spawnBurst(r, c, color, big) {
   const geo = new THREE.TorusGeometry(0.5, 0.07, 8, 36);
@@ -769,6 +790,8 @@ async function resolveBoard(swapSeeds = [], swapPositions = []) {
     const gained = clear.size * 10 * chain + detonated.length * 40 + specials.length * 60;
     score += gained;
     showMsg(chain > 1 ? `Combo x${chain}!  +${gained}` : `+${gained}`);
+    if (chain > 1) sfx('cascade'); else sfx('match');
+    if (detonated.length || specials.length) sfx('booster');
     updateHUD();
     detonated.forEach(d => {
       const col = d.special === 'bomb' ? 0xffffff : CANDY_COLORS[board[d.r]?.[d.c]?.type ?? 0]?.main ?? 0xffffff;
@@ -809,17 +832,24 @@ async function trySwap(a, b) {
   board[a.r][a.c] = cb; board[b.r][b.c] = ca;
   animateToCell(ca, b.r, b.c);
   animateToCell(cb, a.r, a.c);
+  sfx('swap');
   await wait(200);
   const swapSeeds = [];
   if (ca.special) swapSeeds.push({ r: b.r, c: b.c, special: ca.special, targetColor: cb.type });
   if (cb.special) swapSeeds.push({ r: a.r, c: a.c, special: cb.special, targetColor: ca.type });
   const { hruns, vruns } = findRuns();
   if (swapSeeds.length === 0 && hruns.length === 0 && vruns.length === 0) {
+    // Wrong move: the candies swap and revert, costing exactly 1 move.
     board[a.r][a.c] = ca; board[b.r][b.c] = cb;
     animateToCell(ca, a.r, a.c);
     animateToCell(cb, b.r, b.c);
-    await wait(200);
+    wobbleCandy(ca); wobbleCandy(cb);
+    sfx('wrong');
+    movesLeft--;
+    updateHUD();
+    await wait(300);
     busy = false;
+    if (movesLeft <= 0) { gameOver = true; showGameOver(); }
     return false;
   }
   movesLeft--;
@@ -886,9 +916,11 @@ function afterMove() {
     tools.rainbow = tools.bomb = tools.shuffle = TOOLS_PER_LEVEL;
     armedTool = null;
     showMsg(`Level ${level}!  Keep going!`);
+    sfx('levelup');
   } else if (movesLeft <= 0) {
     gameOver = true;
     showGameOver();
+    sfx('gameover');
   }
   updateHUD();
   updateDock();
@@ -900,6 +932,7 @@ function showGameOver() {
   $('overlay').setAttribute('aria-hidden', 'false');
   $('overlay').classList.add('show');
   $('ovBtn').focus();
+  sfx('gameover');
 }
 $('ovBtn').addEventListener('click', () => {
   score = 30; level = 1; movesLeft = MOVES_PER_LEVEL; target = targetFor(1); gameOver = false;
@@ -1023,6 +1056,7 @@ function openPauseMenu() {
   if (gameOver) return;
   paused = true;
   clearSelection();
+  syncAudioUI();
   $('pauseMenu').setAttribute('aria-hidden', 'false');
   $('pauseMenu').classList.add('show');
   $('pmResume').focus();
@@ -1048,6 +1082,114 @@ function restartGame() {
 }
 $('pmResume').addEventListener('click', resumeGame);
 $('pmRestart').addEventListener('click', restartGame);
+
+// ===================== Audio (generated, royalty-free) =====================
+// All sound is synthesized with the Web Audio API — no external audio files.
+// The AudioContext is created lazily on the player's first interaction (never on load).
+let actx = null, masterGain = null, musicGain = null, sfxGain = null;
+let musicTimer = null, musicStep = 0, musicNextTime = 0;
+let musicOn = true, sfxOn = true, musicVol = 0.45, sfxVol = 0.7;
+const AUDIO_KEY = 'candyblast_audio_v1';
+
+function loadAudioPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(AUDIO_KEY) || '{}');
+    if (typeof p.musicOn === 'boolean') musicOn = p.musicOn;
+    if (typeof p.sfxOn === 'boolean') sfxOn = p.sfxOn;
+    if (typeof p.musicVol === 'number') musicVol = Math.max(0, Math.min(1, p.musicVol));
+    if (typeof p.sfxVol === 'number') sfxVol = Math.max(0, Math.min(1, p.sfxVol));
+  } catch (e) { /* ignore corrupt prefs */ }
+}
+function saveAudioPrefs() {
+  try { localStorage.setItem(AUDIO_KEY, JSON.stringify({ musicOn, sfxOn, musicVol, sfxVol })); } catch (e) {}
+}
+loadAudioPrefs();
+
+function ensureAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  actx = new AC();
+  masterGain = actx.createGain(); masterGain.gain.value = 1; masterGain.connect(actx.destination);
+  musicGain = actx.createGain(); musicGain.gain.value = musicOn ? musicVol * 0.5 : 0; musicGain.connect(masterGain);
+  sfxGain = actx.createGain(); sfxGain.gain.value = sfxOn ? sfxVol : 0; sfxGain.connect(masterGain);
+  startMusic();
+}
+
+// One enveloped oscillator note.
+function tone(freq, dur, type, dest, when, vol) {
+  const o = actx.createOscillator();
+  const g = actx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(vol, when + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  o.connect(g); g.connect(dest);
+  o.start(when); o.stop(when + dur + 0.03);
+}
+
+// Short sound effects. Each is a tiny motif so it stays cheerful, never harsh.
+function sfx(name) {
+  if (!actx || !sfxOn) return;
+  const t = actx.currentTime, d = sfxGain;
+  switch (name) {
+    case 'swap':    tone(520, 0.07, 'sine', d, t, 0.28); tone(700, 0.08, 'sine', d, t + 0.05, 0.22); break;
+    case 'wrong':   tone(200, 0.16, 'square', d, t, 0.16); tone(150, 0.2, 'square', d, t + 0.09, 0.16); break;
+    case 'match':   [740, 932, 1109].forEach((f, i) => tone(f, 0.1, 'triangle', d, t + i * 0.05, 0.26)); break;
+    case 'cascade': [600, 760, 900, 1140].forEach((f, i) => tone(f, 0.09, 'sine', d, t + i * 0.05, 0.22)); break;
+    case 'booster': [420, 640, 860, 1280].forEach((f, i) => tone(f, 0.12, 'sawtooth', d, t + i * 0.04, 0.12)); break;
+    case 'levelup': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.16, 'triangle', d, t + i * 0.09, 0.28)); break;
+    case 'gameover':[440, 349, 294, 220].forEach((f, i) => tone(f, 0.26, 'triangle', d, t + i * 0.16, 0.28)); break;
+  }
+}
+
+// Upbeat background loop: a I–V–vi–IV arpeggio with a soft bass on each chord change.
+const CHORDS = [
+  [261.63, 329.63, 392.00, 523.25], // C
+  [196.00, 246.94, 293.66, 392.00], // G
+  [220.00, 261.63, 329.63, 440.00], // Am
+  [174.61, 220.00, 261.63, 349.23], // F
+];
+const STEP = 0.22; // seconds per arpeggio step
+function startMusic() {
+  if (musicTimer || !actx) return;
+  musicStep = 0; musicNextTime = actx.currentTime + 0.15;
+  musicTimer = setInterval(scheduleMusic, 80);
+}
+function scheduleMusic() {
+  if (!actx || !musicOn) { musicNextTime = actx ? actx.currentTime + 0.1 : 0; return; }
+  while (musicNextTime < actx.currentTime + 0.35) {
+    const chord = CHORDS[Math.floor(musicStep / 8) % CHORDS.length];
+    const sub = musicStep % 8;
+    const when = musicNextTime;
+    tone(chord[sub % 4] * (sub >= 4 ? 2 : 1), 0.2, 'triangle', musicGain, when, 0.11);
+    if (sub === 0) tone(chord[0] / 2, 0.5, 'sine', musicGain, when, 0.16);
+    musicStep = (musicStep + 1) % 32;
+    musicNextTime += STEP;
+  }
+}
+function setMusicOn(on) { musicOn = on; if (musicGain) musicGain.gain.value = on ? musicVol * 0.5 : 0; saveAudioPrefs(); }
+function setSfxOn(on) { sfxOn = on; if (sfxGain) sfxGain.gain.value = on ? sfxVol : 0; saveAudioPrefs(); }
+function setMusicVol(v) { musicVol = v; if (musicGain && musicOn) musicGain.gain.value = musicVol * 0.5; saveAudioPrefs(); }
+function setSfxVol(v) { sfxVol = v; if (sfxGain && sfxOn) sfxGain.gain.value = sfxVol; saveAudioPrefs(); }
+// Unlock audio on the first interaction (browser autoplay policy).
+addEventListener('pointerdown', () => ensureAudio(), { passive: true });
+
+// Pause-menu audio controls: reflect prefs, and write changes back.
+function syncAudioUI() {
+  $('musMute').textContent = musicOn ? '🎵' : '🎵'; // icon stays; muted state shown via style
+  $('musMute').classList.toggle('muted', !musicOn);
+  $('musMute').setAttribute('aria-pressed', String(musicOn));
+  $('sfxMute').textContent = sfxOn ? '🔊' : '🔇';
+  $('sfxMute').classList.toggle('muted', !sfxOn);
+  $('sfxMute').setAttribute('aria-pressed', String(sfxOn));
+  $('musVol').value = musicVol;
+  $('sfxVol').value = sfxVol;
+}
+$('musMute').addEventListener('click', () => { ensureAudio(); setMusicOn(!musicOn); syncAudioUI(); });
+$('sfxMute').addEventListener('click', () => { ensureAudio(); setSfxOn(!sfxOn); syncAudioUI(); sfx('match'); });
+$('musVol').addEventListener('input', (e) => { ensureAudio(); setMusicVol(parseFloat(e.target.value)); });
+$('sfxVol').addEventListener('input', (e) => { ensureAudio(); setSfxVol(parseFloat(e.target.value)); });
 
 async function doShuffle() {
   if (busy || gameOver || paused || tools.shuffle <= 0) return;
@@ -1167,6 +1309,7 @@ window.__m3 = {
     return { x, y, picked: pick({ clientX: x, clientY: y, pointerType: 'touch' }) };
   },
   selected: () => selected,
+  audioState: () => actx ? { state: actx.state, musicOn, sfxOn, musicGain: musicGain.gain.value, sfxGain: sfxGain.gain.value } : null,
   controls,
   camera,
   recenter: () => { controls.target.set(0, 0, 0); fitBoard(); },
