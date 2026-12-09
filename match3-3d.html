@@ -139,6 +139,21 @@
   #overlay p { margin: 0 0 18px; color: #6a5580; font-size: clamp(15px, 4vw, 18px); }
   #overlay button { background: linear-gradient(90deg,#ff6fa5,#ffb03c); color: #fff; border: 0; border-radius: 14px;
     min-height: 48px; padding: 12px 26px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 14px rgba(255,111,165,0.4); }
+
+  /* ---------- Pause / settings menu ---------- */
+  #pauseMenu { position: fixed; inset: 0; z-index: 25; display: none; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(90,30,120,0.45); backdrop-filter: blur(4px); }
+  #pauseMenu.show { display: flex; }
+  #pauseMenu .card { width: min(100%, 340px); background: #fff; border: 3px solid #ffe1f1; border-radius: 24px;
+    padding: clamp(22px, 5vw, 32px); text-align: center; box-shadow: 0 14px 44px rgba(90,30,120,0.4); color: #3a2352; }
+  #pauseMenu h2 { margin: 0 0 6px; color: #ff3d94; font-size: clamp(26px, 6vw, 34px); }
+  #pauseMenu p { margin: 0 0 18px; color: #6a5580; font-size: clamp(14px, 3.5vw, 16px); }
+  .pm-buttons { display: flex; flex-direction: column; gap: 10px; }
+  .pm-btn { border: 0; border-radius: 14px; min-height: 48px; padding: 12px 20px; font-size: 16px;
+    font-weight: 800; cursor: pointer; color: #fff; font-family: inherit; }
+  .pm-btn:active { transform: translateY(1px); }
+  .pm-resume { background: linear-gradient(90deg,#3ad29f,#1fbf8f); box-shadow: 0 4px 14px rgba(31,191,143,0.4); }
+  .pm-restart { background: linear-gradient(90deg,#ff6fa5,#ffb03c); box-shadow: 0 4px 14px rgba(255,111,165,0.4); }
 </style>
 </head>
 <body>
@@ -182,6 +197,17 @@
     <div class="card"><h2 id="ovTitle">Game Over</h2><p id="ovText">Out of moves!</p><button id="ovBtn">Play Again</button></div>
   </div>
 
+  <div id="pauseMenu" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="pmTitle">
+    <div class="card">
+      <h2 id="pmTitle">Paused</h2>
+      <p>Take a breather — your board is waiting.</p>
+      <div class="pm-buttons">
+        <button id="pmResume" class="pm-btn pm-resume">▶ Resume</button>
+        <button id="pmRestart" class="pm-btn pm-restart">↻ Restart</button>
+      </div>
+    </div>
+  </div>
+
   <div id="dock">
     <button class="dock-btn" id="btnRainbow" title="Color Clear: remove all of one color">
       <svg width="34" height="34" viewBox="0 0 32 32"><defs><linearGradient id="lolli" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f12c9b"/><stop offset=".38" stop-color="#ffb928"/><stop offset=".68" stop-color="#42d766"/><stop offset="1" stop-color="#3289f5"/></linearGradient></defs><path d="m20 19 8 9" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="13" cy="12" r="10" fill="url(#lolli)" stroke="#fff" stroke-width="2"/><path d="M16 5a7 7 0 1 0 3 7c0-3-2-5-5-5-2 0-4 2-4 4s2 3 4 3" fill="none" stroke="#fff3ff" stroke-width="2" stroke-linecap="round"/></svg>
@@ -196,7 +222,7 @@
       <span class="cnt" id="cntShuffle">3</span>
     </button>
     <div class="dock-spacer"></div>
-    <button class="dock-btn small" id="btnSettings" title="Settings / New Game"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="m13 3 6 0 1 4 3 1 3-2 4 4-2 3 1 3 4 1v6l-4 1-1 3 2 3-4 4-3-2-3 1-1 4h-6l-1-4-3-1-3 2-4-4 2-3-1-3-4-1v-6l4-1 1-3-2-3 4-4 3 2 3-1z" transform="translate(0 -2) scale(.88)" fill="#fff" stroke="#b62d73" stroke-width="1.5"/><circle cx="16" cy="16" r="5" fill="#f36cab" stroke="#b62d73" stroke-width="2"/></svg></button>
+    <button class="dock-btn small" id="btnSettings" title="Pause / Settings"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="m13 3 6 0 1 4 3 1 3-2 4 4-2 3 1 3 4 1v6l-4 1-1 3 2 3-4 4-3-2-3 1-1 4h-6l-1-4-3-1-3 2-4-4 2-3-1-3-4-1v-6l4-1 1-3-2-3 4-4 3 2 3-1z" transform="translate(0 -2) scale(.88)" fill="#fff" stroke="#b62d73" stroke-width="1.5"/><circle cx="16" cy="16" r="5" fill="#f36cab" stroke="#b62d73" stroke-width="2"/></svg></button>
   </div>
 </div>
 
@@ -513,6 +539,7 @@ function disposeGroup(g) {
 let board = [];
 let busy = false;
 let gameOver = false;
+let paused = false;
 let score = 30, level = 1, movesLeft = MOVES_PER_LEVEL, target = targetFor(1);
 let selected = null;
 
@@ -774,7 +801,7 @@ function animateToCell(candy, r, c) {
   })();
 }
 async function trySwap(a, b) {
-  if (busy || gameOver) return false;
+  if (busy || gameOver || paused) return false;
   const ca = board[a.r][a.c], cb = board[b.r][b.c];
   if (!ca || !cb) return false;
   busy = true;
@@ -805,7 +832,7 @@ async function trySwap(a, b) {
 
 // ===================== Dock power-up tools =====================
 function armTool(name) {
-  if (busy || gameOver) return;
+  if (busy || gameOver || paused) return;
   armedTool = (armedTool === name) ? null : name;
   clearSelection();
   updateDock();
@@ -946,7 +973,7 @@ let pConsumed = false;
 const SWIPE_PX = 22;  // minimum one-cell swipe distance
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (busy || gameOver || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (busy || gameOver || paused || (e.pointerType === 'mouse' && e.button !== 0)) return;
   const cell = pick(e);
   if (!cell) return;
   pDown = { x: e.clientX, y: e.clientY, cell };
@@ -989,9 +1016,41 @@ boardWrap.addEventListener('touchstart', (e) => { if (e.touches.length > 1) e.pr
 $('btnRainbow').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); armTool('rainbow'); });
 $('btnBomb').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); armTool('bomb'); });
 $('btnShuffle').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); doShuffle(); });
-$('btnSettings').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); $('ovBtn').click(); });
+$('btnSettings').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); openPauseMenu(); });
+
+// ---- Pause / settings menu ----
+function openPauseMenu() {
+  if (gameOver) return;
+  paused = true;
+  clearSelection();
+  $('pauseMenu').setAttribute('aria-hidden', 'false');
+  $('pauseMenu').classList.add('show');
+  $('pmResume').focus();
+}
+function closePauseMenu() {
+  $('pauseMenu').setAttribute('aria-hidden', 'true');
+  $('pauseMenu').classList.remove('show');
+}
+function resumeGame() {
+  paused = false;
+  closePauseMenu();
+  clock.getDelta(); // discard the time that passed while paused
+}
+function restartGame() {
+  paused = false;
+  closePauseMenu();
+  score = 30; level = 1; movesLeft = MOVES_PER_LEVEL; target = targetFor(1); gameOver = false;
+  tools.rainbow = tools.bomb = tools.shuffle = TOOLS_PER_LEVEL;
+  armedTool = null;
+  createInitialBoard();
+  updateHUD();
+  updateDock();
+}
+$('pmResume').addEventListener('click', resumeGame);
+$('pmRestart').addEventListener('click', restartGame);
+
 async function doShuffle() {
-  if (busy || gameOver || tools.shuffle <= 0) return;
+  if (busy || gameOver || paused || tools.shuffle <= 0) return;
   tools.shuffle--; updateDock();
   showMsg('Shuffle!');
   await wait(200);
@@ -1037,7 +1096,7 @@ function updateTweens(dt) {
 const clock = new THREE.Clock();
 function animate() {
   const dt = clock.getDelta();
-  updateTweens(dt);
+  if (!paused) updateTweens(dt);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const candy = board[r][c];
     if (!candy) continue;
